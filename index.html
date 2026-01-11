@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>O Som das Estrelas</title>
+<style>
+  :root{
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+
+    /* Ajustes do layout */
+    --waterline: 52vh;   /* posição aproximada da linha branca no FUNDO.png */
+    --row-above: 168px;   /* quanto a fileira de cima fica acima da linha */
+    --row-gap: 160px;    /* distância vertical entre as duas fileiras */
+  }
+
+  *{box-sizing:border-box; user-select:none; -webkit-user-select:none;}
+  html,body{height:100%; margin:0; background:#000; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;}
+  .app{position:fixed; inset:0; overflow:hidden; background:#000;}
+  .bg{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none;}
+
+  /* Top-right controls (MAIORES) */
+  .controls{
+    position:absolute;
+    top: calc(var(--safe-top) + 14px);
+    right: calc(var(--safe-right) + 14px);
+    display:flex; gap:14px; align-items:center;
+    z-index:10;
+  }
+  .iconbtn{
+    width:92px; height:92px;
+    border:none; background:transparent;
+    padding:0; margin:0; cursor:pointer;
+    filter: drop-shadow(0 8px 12px rgba(0,0,0,.35));
+  }
+  .iconbtn img{width:100%; height:100%; object-fit:contain; display:block;}
+  .iconbtn:active{transform:scale(.96);}
+  .iconbtn:disabled{opacity:.6; filter: drop-shadow(0 8px 12px rgba(0,0,0,.25));}
+
+  /* Level selector */
+  .levels{
+    position:absolute;
+    top: calc(var(--safe-top) + 16px);
+    left: calc(var(--safe-left) + 14px);
+    display:flex; gap:10px;
+    z-index:11;
+    filter: drop-shadow(0 6px 10px rgba(0,0,0,.25));
+  }
+  .levelbtn{
+    padding:10px 14px;
+    border-radius:999px;
+    border:2px solid rgba(255,255,255,.85);
+    background: rgba(12,18,40,.22);
+    color:#fff; font-weight:900;
+    cursor:pointer;
+    backdrop-filter: blur(6px);
+  }
+  .levelbtn.active{background: rgba(255,255,255,.18); border-color:#fff;}
+  .levelbtn:active{transform:scale(.98);}
+
+  /* === FILEIRAS (uma acima da linha branca e outra abaixo) === */
+  .rowWrap{
+    position:absolute;
+    left:0; right:0;
+    display:flex;
+    justify-content:center;
+    z-index:7;
+    padding: 0 5vw;
+  }
+  .rowWrap.sky{
+    top: calc(var(--waterline) - var(--row-above));
+    transform: translateY(-50%);
+  }
+  .rowWrap.sea{
+    top: calc(var(--waterline) - var(--row-above) + var(--row-gap));
+    transform: translateY(-50%);
+  }
+
+  .row{
+    display:flex;
+    justify-content:center;
+    gap:14px;
+    flex-wrap:nowrap;
+  }
+
+  .slot{
+    width:min(10.5vw, 112px);
+    aspect-ratio:1/1;
+    border-radius:18px;
+    border:4px solid rgba(255,255,255,.92);
+    background: rgba(255,255,255,.06);
+    display:flex; align-items:center; justify-content:center;
+    position:relative;
+  }
+  .slot.filled{background: rgba(255,255,255,.02);}
+  .placed{width:90%; height:90%; object-fit:contain; pointer-events:none;}
+
+  /* Result badges */
+  .badge{
+    position:absolute;
+    top:-22px; left:50%;
+    transform:translateX(-50%);
+    width:54px; height:54px;
+    display:none;
+    pointer-events:none;
+    filter: drop-shadow(0 6px 10px rgba(0,0,0,.35));
+  }
+  .slot.show-ok .badge.ok{display:block;}
+  .slot.show-bad .badge.bad{display:block;}
+
+  /* Bottom draggable pieces */
+  .dock{
+    position:absolute;
+    left:0; right:0;
+    bottom: calc(var(--safe-bottom) + 26px);
+    display:flex; justify-content:center;
+    gap:60px; align-items:flex-end;
+    z-index:12;
+  }
+  .pieceWrap{display:flex; flex-direction:column; align-items:center; gap:10px;
+    filter: drop-shadow(0 10px 16px rgba(0,0,0,.35));
+  }
+  .piece{width:120px; height:120px; border-radius:22px; cursor:grab; touch-action:none;}
+  .piece:active{cursor:grabbing; transform:scale(.98);}
+  .label{
+    font-weight:900; color:#fff;
+    text-shadow: 0 3px 10px rgba(0,0,0,.55);
+    letter-spacing:.8px; font-size:30px;
+  }
+
+  /* Hint (subiu para NÃO ficar atrás das estrelas) */
+  .hint{
+    position:absolute;
+    left:50%;
+    transform:translateX(-50%);
+    bottom: calc(var(--safe-bottom) + 300px);
+    color: rgba(255,255,255,.92);
+    background: rgba(0,0,0,.22);
+    border: 2px solid rgba(255,255,255,.35);
+    padding: 10px 14px;
+    border-radius: 999px;
+    font-weight:900;
+    backdrop-filter: blur(6px);
+    z-index:12;
+    transition: opacity .25s ease, transform .25s ease;
+  }
+  .hint.hidden{
+    opacity:0;
+    transform: translateX(-50%) translateY(10px);
+    pointer-events:none;
+  }
+
+  .assetWarn{
+    position:absolute;
+    left:50%; top: calc(var(--safe-top) + 110px);
+    transform:translateX(-50%);
+    padding:10px 14px;
+    border-radius:14px;
+    background: rgba(255,80,80,.18);
+    border:2px solid rgba(255,80,80,.5);
+    color:#fff;
+    font-weight:800;
+    display:none;
+    z-index:20;
+  }
+
+  @media (max-width: 520px){
+    :root{
+      --waterline: 54vh;
+      --row-above: 168px;
+      --row-gap: 160px;
+    }
+    .iconbtn{width:78px; height:78px;}
+    .piece{width:102px; height:102px;}
+    .label{font-size:26px;}
+    .badge{width:46px; height:46px; top:-18px;}
+    .slot{border-width:3px; border-radius:16px; width:min(12vw, 100px);}
+    .levels{gap:8px;}
+    .levelbtn{padding:9px 12px; font-size:14px;}
+    .hint{bottom: calc(var(--safe-bottom) + 260px); font-size:14px;}
+  }
+
+  .mode{
+    position:absolute;
+    top: calc(var(--safe-top) + 66px);
+    left: calc(var(--safe-left) + 14px);
+    display:flex; gap:10px;
+    z-index:11;
+    filter: drop-shadow(0 6px 10px rgba(0,0,0,.25));
+  }
+  .modebtn{
+    padding:10px 14px;
+    border-radius:999px;
+    border:2px solid rgba(255,255,255,.85);
+    background: rgba(12,18,40,.22);
+    color:#fff; font-weight:1000;
+    cursor:pointer;
+    backdrop-filter: blur(6px);
+    letter-spacing:.6px;
+  }
+  .modebtn.active{background: rgba(255,255,255,.18); border-color:#fff;}
+  .modebtn:active{transform:scale(.98);}
+
+</style>
+
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1a4a">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+</head>
+<body>
+<div class="app">
+  <img class="bg" id="bg" alt="Fundo"/>
+  <div class="assetWarn" id="assetWarn">Imagens não encontradas. Coloque o HTML e os PNGs na mesma pasta.</div>
+
+  <div class="levels" role="group" aria-label="Níveis">
+    <button class="levelbtn active" data-n="4">Nível 1 · 4</button>
+    <button class="levelbtn" data-n="6">Nível 2 · 6</button>
+    <button class="levelbtn" data-n="8">Nível 3 · 8</button>
+  </div>
+
+  <div class="mode" aria-label="Modo">
+    <button class="modebtn active" data-mode="jogo">JOGO</button>
+    <button class="modebtn" data-mode="comp">COMPOSITOR</button>
+  </div>
+
+  <div class="controls">
+    <button class="iconbtn" id="btnRepeat" title="Nova sequência">
+      <img id="imgRepeat" alt="Repetir"/>
+    </button>
+    <button class="iconbtn" id="btnPlay" title="Tocar sequência">
+      <img id="imgPlay" alt="Tocar"/>
+    </button>
+  </div>
+
+  <div class="rowWrap sky">
+    <div class="row" id="rowSky" aria-label="Agudos (Céu)"></div>
+  </div>
+
+  <div class="rowWrap sea">
+    <div class="row" id="rowSea" aria-label="Graves (Mar)"></div>
+  </div>
+
+  <div class="hint" id="hint">Toque ▶️ para ouvir e depois toque em MAR/CÉU na ordem.</div>
+
+  <div class="dock" aria-label="Peças">
+    <div class="pieceWrap">
+      <img class="piece" id="pieceSea" draggable="true" alt="MAR"/>
+      <div class="label">MAR</div>
+    </div>
+    <div class="pieceWrap">
+      <img class="piece" id="pieceSky" draggable="true" alt="CÉU"/>
+      <div class="label">CÉU</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // PWA: registra Service Worker
+  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('service-worker.js').catch(()=>{}); }
+
+  const ASSETS = {
+    BG: "FUNDO.png",
+    OK: "CERTO.png",
+    BAD: "ERRADO.png",
+    SKY: "ESTRELA CEU.png",
+    SEA: "ESTRELA MAR.png",
+    REPEAT: "REPETIR.png",
+    PLAY: "TOCAR AUDIO.png",
+  };
+  const url = (name) => encodeURI(name);
+
+  const rowSky = document.getElementById("rowSky");
+  const rowSea = document.getElementById("rowSea");
+  const btnPlay = document.getElementById("btnPlay");
+  const btnRepeat = document.getElementById("btnRepeat");
+  const hint = document.getElementById("hint");
+  const levelButtons = Array.from(document.querySelectorAll(".levelbtn"));
+  const warn = document.getElementById("assetWarn");
+
+  const bg = document.getElementById("bg");
+  const imgRepeat = document.getElementById("imgRepeat");
+  const imgPlay = document.getElementById("imgPlay");
+  const pieceSea = document.getElementById("pieceSea");
+  const pieceSky = document.getElementById("pieceSky");
+
+  bg.src = url(ASSETS.BG);
+  imgRepeat.src = url(ASSETS.REPEAT);
+  imgPlay.src = url(ASSETS.PLAY);
+  pieceSea.src = url(ASSETS.SEA);
+  pieceSky.src = url(ASSETS.SKY);
+
+  [bg, imgRepeat, imgPlay, pieceSea, pieceSky].forEach(el => {
+    el.addEventListener("error", () => { warn.style.display = "block"; });
+  });
+
+  let N = 4;
+  let sequence = [];
+  let picks = [];
+
+  let audioCtx = null;
+  function ensureAudio(){
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if(audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function tone(freq, t=0.22){
+    ensureAudio();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.45, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + t);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + t + 0.02);
+  }
+  const playHigh = () => tone(880, 0.20);
+  const playLow  = () => tone(220, 0.24);
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+  async function playSequence(){
+    clearResultBadges();
+    hint.classList.remove("hidden");
+    hint.textContent = "Ouvindo a sequência...";
+    btnPlay.disabled = true;
+    btnRepeat.disabled = true;
+    await wait(250);
+    for(const s of sequence){
+      if(s === "sky") playHigh(); else playLow();
+      await wait(420);
+    }
+    hint.textContent = "Agora toque em MAR/CÉU na ordem.";
+    btnPlay.disabled = false;
+    btnRepeat.disabled = false;
+  }
+
+  function makeSlot(rowType, i){
+    const slot = document.createElement("div");
+    slot.className = "slot";
+    slot.dataset.row = rowType;
+    slot.dataset.idx = String(i);
+
+    const ok = document.createElement("img");
+    ok.className = "badge ok";
+    ok.src = url(ASSETS.OK);
+    ok.alt = "Certo";
+
+    const bad = document.createElement("img");
+    bad.className = "badge bad";
+    bad.src = url(ASSETS.BAD);
+    bad.alt = "Errado";
+
+    ok.addEventListener("error", ()=>{warn.style.display="block";});
+    bad.addEventListener("error", ()=>{warn.style.display="block";});
+
+    slot.appendChild(ok);
+    slot.appendChild(bad);
+
+    slot.addEventListener("click", ()=>{
+      const idx = Number(slot.dataset.idx);
+      if(picks[idx] === null) return;
+      clearColumn(idx);
+      clearResultBadges();
+      hint.classList.remove("hidden");
+      hint.textContent = (mode==="comp") ? "Continue compondo a ordem..." : "Continue respondendo...";
+    });
+
+    let pressTimer=null;
+    slot.addEventListener("touchstart", ()=>{
+      pressTimer=setTimeout(()=>{
+        const idx = Number(slot.dataset.idx);
+        if(picks[idx]!==null){
+          clearColumn(idx);
+          clearResultBadges();
+          hint.classList.remove("hidden");
+          hint.textContent = (mode==="comp") ? "Continue compondo a ordem..." : "Continue respondendo...";
+        }
+      }, 520);
+    }, {passive:true});
+    slot.addEventListener("touchend", ()=>{ if(pressTimer) clearTimeout(pressTimer); }, {passive:true});
+
+    return slot;
+  }
+
+  function renderBoard(){
+    rowSky.innerHTML="";
+    rowSea.innerHTML="";
+    for(let i=0;i<N;i++){
+      rowSky.appendChild(makeSlot("sky", i));
+      rowSea.appendChild(makeSlot("sea", i));
+    }
+    picks = Array.from({length:N}, ()=>null);
+  }
+
+  function generateSequence(){
+    sequence = Array.from({length:N}, ()=> (Math.random()<0.5 ? "sea" : "sky"));
+  }
+
+  function clearColumn(i){
+    picks[i]=null;
+    const skySlot=rowSky.querySelector(`.slot[data-idx="${i}"]`);
+    const seaSlot=rowSea.querySelector(`.slot[data-idx="${i}"]`);
+    [skySlot, seaSlot].forEach(slot=>{
+      const placed=slot.querySelector("img.placed");
+      if(placed) placed.remove();
+      slot.classList.remove("filled","show-ok","show-bad");
+    });
+  }
+
+  function placeAt(i,type){
+    picks[i]=type;
+    const slot = (type==="sky")
+      ? rowSky.querySelector(`.slot[data-idx="${i}"]`)
+      : rowSea.querySelector(`.slot[data-idx="${i}"]`);
+
+    const img=document.createElement("img");
+    img.className="placed";
+    img.src = url(type==="sky" ? ASSETS.SKY : ASSETS.SEA);
+    img.alt = type;
+    img.addEventListener("error", ()=>{warn.style.display="block";});
+    slot.appendChild(img);
+    slot.classList.add("filled");
+  }
+
+  const isComplete = ()=> picks.every(v=>v!==null);
+
+  function clearResultBadges(){
+    document.querySelectorAll(".slot").forEach(s=>s.classList.remove("show-ok","show-bad"));
+  }
+
+  function evaluate(){
+    clearResultBadges();
+    let correct=0;
+    for(let i=0;i<N;i++){
+      const expected=sequence[i];
+      const got=picks[i];
+      const slotUsed = (got==="sky")
+        ? rowSky.querySelector(`.slot[data-idx="${i}"]`)
+        : rowSea.querySelector(`.slot[data-idx="${i}"]`);
+      if(got===expected){
+        correct++;
+        slotUsed.classList.add("show-ok");
+      }else{
+        slotUsed.classList.add("show-bad");
+      }
+    }
+    hint.classList.remove("hidden");
+    if(correct===N){
+      hint.textContent = `Perfeito! Você acertou ${correct} de ${N}. ✅`;
+      playHigh(); setTimeout(playLow,120);
+    }else{
+      hint.textContent = `Você acertou ${correct} de ${N}. Veja onde errou ❌`;
+      playLow();
+    }
+  }
+
+  
+  // Modos: "jogo" (sequência escondida) e "comp" (cria a sequência e o app toca)
+  let mode = "jogo";
+
+  const modeButtons = Array.from(document.querySelectorAll(".modebtn"));
+  function setMode(newMode){
+    mode = newMode;
+    modeButtons.forEach(b=>b.classList.toggle("active", b.dataset.mode === newMode));
+    clearResultBadges();
+    renderBoard();
+    if(mode === "jogo"){
+      generateSequence();
+      hint.classList.remove("hidden");
+      hint.textContent = `Modo JOGO: toque ▶️ para ouvir e depois toque em MAR/CÉU na ordem.`;
+    }else{
+      // No compositor, o usuário monta "sequence" (a verdade é a própria composição)
+      sequence = Array.from({length:N}, ()=>null);
+      hint.classList.remove("hidden");
+      hint.textContent = `Modo COMPOSITOR: toque em MAR/CÉU para montar e depois toque ▶️ para ouvir.`;
+    }
+  }
+
+  function nextEmptyIndex(){
+    return picks.findIndex(v => v === null);
+  }
+
+  async function pickType(type){
+    clearResultBadges();
+    const idx = nextEmptyIndex();
+    if(idx === -1) return;
+
+    hint.classList.add("hidden");
+    placeAt(idx, type);
+
+    // No compositor, a sequência também é preenchida
+    if(mode === "comp"){
+      sequence[idx] = type;
+    }
+
+    // feedback sonoro do toque
+    if(type === "sky") playHigh(); else playLow();
+
+    // No jogo, avalia quando completa
+    if(mode === "jogo" && isComplete()) evaluate();
+
+    // No compositor, quando completa só avisa
+    if(mode === "comp" && isComplete()){
+      hint.classList.remove("hidden");
+      hint.textContent = "Composição pronta! Toque ▶️ para ouvir.";
+    }
+  }
+
+  // NOVA DINÂMICA: tocar na estrela já preenche a próxima casa
+  pieceSea.style.cursor = "pointer";
+  pieceSky.style.cursor = "pointer";
+
+  pieceSea.addEventListener("click", () => pickType("sea"));
+  pieceSky.addEventListener("click", () => pickType("sky"));
+
+  pieceSea.addEventListener("touchend", (e)=>{ e.preventDefault(); pickType("sea"); }, {passive:false});
+  pieceSky.addEventListener("touchend", (e)=>{ e.preventDefault(); pickType("sky"); }, {passive:false});
+
+  // Play: no jogo toca a sequência gerada; no compositor toca a composição do usuário
+  async function onPlay(){
+    if(mode === "comp"){
+      // se ainda não completou, toca só o que já foi montado (até o último preenchido)
+      const upto = picks.findIndex(v => v === null);
+      const seqToPlay = (upto === -1) ? sequence : sequence.slice(0, upto);
+      if(seqToPlay.length === 0){
+        hint.classList.remove("hidden");
+        hint.textContent = "Toque em MAR/CÉU para começar a compor.";
+        return;
+      }
+      clearResultBadges();
+      hint.classList.remove("hidden");
+      hint.textContent = "Ouvindo sua composição...";
+      btnPlay.disabled = true; btnRepeat.disabled = true;
+      await wait(250);
+      for(const s of seqToPlay){
+        if(s === "sky") playHigh(); else playLow();
+        await wait(420);
+      }
+      hint.textContent = "Quer mudar? Toque numa casa para remover e recompose.";
+      btnPlay.disabled = false; btnRepeat.disabled = false;
+      return;
+    }
+    // modo jogo
+    return playSequence();
+  }
+
+  // Repeat: no jogo gera nova sequência; no compositor limpa a composição
+  function onRepeat(){
+    if(mode === "comp"){
+      renderBoard();
+      sequence = Array.from({length:N}, ()=>null);
+      clearResultBadges();
+      hint.classList.remove("hidden");
+      hint.textContent = "Compositor limpo. Monte uma nova sequência.";
+      return;
+    }
+    setMode(mode);
+  }
+
+  modeButtons.forEach(b=> b.addEventListener("click", ()=> setMode(b.dataset.mode)) );
+
+  btnPlay.addEventListener("click", onPlay);
+  btnRepeat.addEventListener("click", onRepeat);
+
+  levelButtons.forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      levelButtons.forEach(b=>b.classList.remove("active"));
+      btn.classList.add("active");
+      N = Number(btn.dataset.n);
+      setMode("jogo");
+    });
+  });
+
+  function newRound(autoPlay){
+    generateSequence();
+    renderBoard();
+    clearResultBadges();
+    hint.classList.remove("hidden");
+    hint.textContent = `Nível selecionado: ${N} sons. Toque ▶️ para ouvir e depois toque em MAR/CÉU na ordem.`;
+    if(autoPlay) playSequence();
+  }
+
+  newRound(false);
+
+  document.body.addEventListener("pointerdown", ()=>{
+    const el=document.documentElement;
+    if(el.requestFullscreen && !document.fullscreenElement){
+      el.requestFullscreen().catch(()=>{});
+    }
+  }, {once:true});
+})();
+</script>
+</body>
+</html>
